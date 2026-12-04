@@ -1,447 +1,2012 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="antialiased">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Visualizer</title>
-    
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23111111'/%3E%3Cg stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'%3E%3Cline x1='6' y1='19' x2='6' y2='12'/%3E%3Cline x1='12' y1='19' x2='12' y2='5'/%3E%3Cline x1='18' y1='19' x2='18' y2='9'/%3E%3C/g%3E%3C/svg%3E">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                    },
+                    colors: {
+                        canvas: {
+                            light: '#fafafa',
+                            dark: '#0a0a0a',
+                        },
+                        surface: {
+                            light: '#ffffff',
+                            dark: '#121212',
+                        },
+                        hairline: {
+                            light: '#e5e5e5',
+                            dark: '#262626',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
 
     <style>
-        :root {
-            --bg-color: #f8f9fa;
-            --panel-bg: #ffffff;
-            --text-primary: #212529;
-            --text-secondary: #6c757d;
-            --accent-color: #4f46e5;
-            --accent-hover: #4338ca;
-            --border-color: #dee2e6;
-            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-        }
 
-        *, *::before, *::after {
-            box-sizing: border-box;
-        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(115, 115, 115, 0.25); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(115, 115, 115, 0.45); }
 
-        body {
-            font-family: 'Inter', sans-serif;
-            margin: 0;
-            background-color: var(--bg-color);
-            color: var(--text-primary);
-            padding: 2rem;
-        }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
 
-        .main-header {
-            text-align: center;
-            margin-bottom: 2.5rem;
-        }
+        .toggle-track { transition: background-color 150ms ease; }
+        .toggle-thumb { transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1); }
 
-        .main-header h1 {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin: 0;
+        @keyframes toastSlide {
+            from { opacity: 0; transform: translateY(8px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
         }
-
-        .main-header p {
-            font-size: 1.125rem;
-            color: var(--text-secondary);
-            margin-top: 0.5rem;
-        }
-
-        .container {
-            display: grid;
-            grid-template-columns: 1fr 2.5fr;
-            gap: 2rem;
-            width: 100%;
-            max-width: 1600px;
-            margin: 0 auto;
-        }
-
-        .panel {
-            background-color: var(--panel-bg);
-            padding: 2rem;
-            border-radius: 12px;
-            box-shadow: var(--shadow);
-            border: 1px solid var(--border-color);
-        }
-
-        .controls {
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-        }
-
-        .visualization {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 600px;
-            position: relative;
-        }
-        
-        #chartPlaceholder {
-            text-align: center;
-            color: var(--text-secondary);
-        }
-
-        #chartPlaceholder svg {
-            width: 80px;
-            height: 80px;
-            margin-bottom: 1rem;
-            opacity: 0.5;
-        }
-
-        .control-group {
-            display: flex;
-            flex-direction: column;
-        }
-
-        label {
-            margin-bottom: 0.5rem;
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-
-        textarea, select, input[type="text"] {
-            width: 100%;
-            padding: 0.75rem;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            font-family: inherit;
-            font-size: 1rem;
-            transition: border-color 0.2s, box-shadow 0.2s;
-        }
-
-        textarea:focus, select:focus, input[type="text"]:focus {
-            outline: none;
-            border-color: var(--accent-color);
-            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
-        }
-        
-        textarea {
-            height: 150px;
-            resize: vertical;
-            font-family: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', monospace;
-            font-size: 0.9rem;
-        }
-
-        #fileUploadBtn {
-            display: inline-block;
-            width: 100%;
-            padding: 0.75rem 1rem;
-            background-color: var(--panel-bg);
-            color: var(--accent-color);
-            border: 1px solid var(--accent-color);
-            border-radius: 6px;
-            font-size: 1rem;
-            font-weight: 600;
-            text-align: center;
-            cursor: pointer;
-            transition: background-color 0.2s, color 0.2s;
-        }
-        
-        #fileUploadBtn:hover {
-            background-color: var(--accent-color);
-            color: white;
-        }
-
-        #csvFile {
-            display: none;
-        }
-        
-        .divider {
-            text-align: center;
-            margin: -0.5rem 0;
-            color: var(--text-secondary);
-            font-weight: 500;
-        }
-
-        #generateChartBtn {
-            padding: 0.85rem;
-            background-color: var(--accent-color);
-            color: white;
-            border: none;
-            border-radius: 6px;
-            font-size: 1.1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background-color 0.2s;
-            margin-top: 1rem;
-        }
-
-        #generateChartBtn:hover {
-            background-color: var(--accent-hover);
-        }
-        
-        #chartContainer {
-            width: 100%;
-            height: 100%;
-        }
-
-        @media (max-width: 1024px) {
-            .container {
-                grid-template-columns: 1fr;
-            }
-        }
+        .toast-enter { animation: toastSlide 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     </style>
 </head>
-<body>
+<body class="bg-[#fafafa] dark:bg-[#0a0a0a] text-[#111111] dark:text-[#f4f4f5] h-screen flex flex-col overflow-hidden selection:bg-neutral-900 selection:text-white dark:selection:bg-neutral-100 dark:selection:text-neutral-950">
 
-    <header class="main-header">
-        <h1>Interactive Data Visualizer</h1>
-        <p>Upload a CSV file or paste data to generate beautiful, interactive charts instantly.</p>
-    </header>
-
-    <div class="container">
-        <div class="panel controls">
-            
-            <div class="control-group">
-                <label for="fileUploadBtn">1. Provide Data</label>
-                <input type="file" id="csvFile" accept=".csv">
-                <label for="csvFile" id="fileUploadBtn">Upload CSV File</label>
+    <div id="globalDropOverlay" class="fixed inset-0 z-50 hidden bg-white/90 dark:bg-[#0a0a0a]/90 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+        <div class="border-2 border-dashed border-neutral-400 dark:border-neutral-600 rounded-2xl px-12 py-10 text-center max-w-md w-full bg-white dark:bg-[#121212] shadow-xl">
+            <div class="w-12 h-12 rounded-xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mx-auto mb-4 text-neutral-700 dark:text-neutral-300">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             </div>
-            
-            <div class="divider">or</div>
-            
-            <div class="control-group">
-                <label for="csvData">Paste your CSV Data</label>
-                <textarea id="csvData">Year,Revenue,Expenses,Profit
-2018,1000,600,400
-2019,1150,650,500
-2020,950,700,250
-2021,1300,750,550
-2022,1500,850,650
-2023,1700,950,750</textarea>
-            </div>
-
-            <div class="control-group">
-                <label for="chartTitle">2. Chart Title</label>
-                <input type="text" id="chartTitle" value="Company Financials">
-            </div>
-
-            <div class="control-group">
-                <label for="chartType">3. Select Chart Type</label>
-                <select id="chartType">
-                    <option value="bar">Bar Chart</option>
-                    <option value="line">Line Chart</option>
-                    <option value="pie">Pie Chart</option>
-                    <option value="scatter">Scatter Plot</option>
-                </select>
-            </div>
-
-            <div class="control-group">
-                <label for="xColumn" id="xColumnLabel">4. Select Label/X-Axis Column</label>
-                <select id="xColumn"></select>
-            </div>
-            
-            <div class="control-group">
-                <label for="yColumn" id="yColumnLabel">5. Select Value/Y-Axis Column</label>
-                <select id="yColumn"></select>
-            </div>
-
-            <button id="generateChartBtn">Visualize Data</button>
-
-        </div>
-        <div class="panel visualization">
-            <div id="chartContainer">
-                <div id="chartPlaceholder">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 1.5m1-1.5l1 1.5m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5M9 11.25v1.5M12 9v3.75m3-6v6" />
-                    </svg>
-                    <h3>Your chart will appear here</h3>
-                    <p>Provide your data and click "Visualize Data" to get started.</p>
-                </div>
-                 <canvas id="myChart" style="display: none;"></canvas>
-            </div>
+            <p class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Drop your file to visualize</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Supports CSV, TSV, and JSON arrays</p>
         </div>
     </div>
 
+    <header class="h-14 sm:h-[52px] shrink-0 bg-white dark:bg-[#121212] border-b border-[#e5e5e5] dark:border-[#262626] px-2.5 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2 z-30">
+
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
+            <button id="mobileMenuBtn" aria-label="Toggle Sidebar" title="Toggle Sidebar (⌘B)" class="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+            </button>
+            <div class="flex items-center gap-2 select-none shrink-0">
+                <div class="w-6 h-6 rounded-md bg-[#111111] dark:bg-[#f4f4f5] flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5 text-white dark:text-[#111111]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="6" y1="20" x2="6" y2="12"></line>
+                        <line x1="12" y1="20" x2="12" y2="5"></line>
+                        <line x1="18" y1="20" x2="18" y2="9"></line>
+                    </svg>
+                </div>
+                <span class="hidden sm:inline font-semibold text-sm tracking-tight truncate">Data Visualizer</span>
+            </div>
+
+            <span id="headerStatusPill" class="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span>Sample Data</span>
+            </span>
+        </div>
+
+        <nav class="inline-flex shrink-0 p-0.5 bg-neutral-100 dark:bg-neutral-900 rounded-lg border border-neutral-200/80 dark:border-neutral-800">
+            <button data-view="chart" class="view-switch-btn px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-medium rounded-md transition-all bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-sm">Chart</button>
+            <button data-view="table" class="view-switch-btn px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-medium rounded-md transition-all text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200">Table</button>
+            <button data-view="stats" class="view-switch-btn px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-medium rounded-md transition-all text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200">Stats</button>
+        </nav>
+
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button id="headerScratchBtn" title="Start from Scratch (Blank Table)" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                <span class="hidden md:inline">Start from Scratch</span>
+            </button>
+
+            <button id="desktopSidebarToggleBtn" title="Toggle Sidebar (⌘B)" class="hidden lg:inline-flex p-1.5 rounded-md text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+            </button>
+
+            <button id="themeToggleBtn" aria-label="Toggle Theme" title="Toggle Theme" class="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-md text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+
+                <svg class="w-4 h-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+
+                <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            </button>
+
+            <div class="relative">
+                <button id="exportMenuBtn" class="inline-flex items-center gap-1.5 px-2.5 py-2 sm:py-1.5 rounded-md text-xs font-medium text-white dark:text-[#111111] bg-[#111111] dark:bg-[#f4f4f5] hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors">
+                    <span>Export</span>
+                    <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-52 rounded-lg bg-white dark:bg-[#171717] border border-[#e5e5e5] dark:border-[#262626] shadow-lg py-1 z-40">
+                    <button data-export="png" class="w-full text-left px-3 py-2.5 sm:py-1.5 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-between">
+                        <span>Download PNG (2×)</span>
+                        <span class="text-[10px] font-mono text-neutral-400">.png</span>
+                    </button>
+                    <button data-export="png-transparent" class="w-full text-left px-3 py-2.5 sm:py-1.5 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-between">
+                        <span>PNG (Transparent)</span>
+                        <span class="text-[10px] font-mono text-neutral-400">.png</span>
+                    </button>
+                    <button data-export="copy" class="w-full text-left px-3 py-2.5 sm:py-1.5 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-between">
+                        <span>Copy Chart Image</span>
+                        <span class="text-[10px] font-mono text-neutral-400">clip</span>
+                    </button>
+                    <div class="my-1 border-t border-[#e5e5e5] dark:border-[#262626]"></div>
+                    <button data-export="csv" class="w-full text-left px-3 py-2.5 sm:py-1.5 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-between">
+                        <span>Export CSV</span>
+                        <span class="text-[10px] font-mono text-neutral-400">.csv</span>
+                    </button>
+                    <button data-export="json" class="w-full text-left px-3 py-2.5 sm:py-1.5 text-xs text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-between">
+                        <span>Export JSON</span>
+                        <span class="text-[10px] font-mono text-neutral-400">.json</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <input type="file" id="globalFileInput" accept=".csv,.tsv,.json,.txt" class="hidden">
+
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <div id="mobileBackdrop" class="fixed inset-0 bg-black/40 backdrop-blur-[1px] z-20 hidden lg:hidden"></div>
+
+        <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 top-14 sm:top-[52px] lg:top-0 w-[310px] sm:w-[330px] max-w-[85vw] shrink-0 bg-white dark:bg-[#121212] border-r border-[#e5e5e5] dark:border-[#262626] flex flex-col z-20 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+
+            <div class="lg:hidden flex items-center justify-between px-4 py-2 border-b border-[#e5e5e5] dark:border-[#262626] shrink-0">
+                <span class="text-xs font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Controls &amp; Data</span>
+                <button id="mobileSidebarCloseBtn" aria-label="Close Sidebar" class="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-3 border-b border-[#e5e5e5] dark:border-[#262626] shrink-0">
+                <div class="grid grid-cols-2 p-0.5 bg-neutral-100 dark:bg-neutral-900 rounded-lg border border-neutral-200/70 dark:border-neutral-800">
+                    <button data-sidebar-tab="visualize" class="sidebar-tab-btn py-2 sm:py-1.5 text-xs font-medium rounded-md transition-all bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-sm">Visualize</button>
+                    <button data-sidebar-tab="data" class="sidebar-tab-btn py-2 sm:py-1.5 text-xs font-medium rounded-md transition-all text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200">Data</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto">
+
+                <div id="panelVisualize" class="divide-y divide-[#e5e5e5]/80 dark:divide-[#262626]/80">
+
+                    <section class="p-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Chart Type</h2>
+                            <span id="activeChartTypeName" class="text-[11px] font-medium text-neutral-400">Bar</span>
+                        </div>
+                        <div id="chartTypeGrid" class="grid grid-cols-4 gap-1.5"></div>
+                    </section>
+
+                    <section class="p-4 space-y-3.5">
+                        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Data Mapping</h2>
+
+                        <div class="space-y-1">
+                            <label for="xColumnSelect" id="xAxisLabel" class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">X-Axis / Labels</label>
+                            <select id="xColumnSelect" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2.5 py-2 sm:py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 dark:focus:ring-neutral-100/10"></select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <label id="yAxisLabel" class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">Y-Axis / Values</label>
+                                <span id="yAxisHint" class="text-[10px] text-neutral-400">Multi-select</span>
+                            </div>
+                            <div id="ySeriesChips" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="space-y-1">
+                                <label for="aggregationSelect" class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">Aggregation</label>
+                                <select id="aggregationSelect" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none">
+                                    <option value="raw">Raw</option>
+                                    <option value="sum">Sum</option>
+                                    <option value="avg">Average</option>
+                                    <option value="count">Count</option>
+                                </select>
+                            </div>
+                            <div class="space-y-1">
+                                <label for="sortSelect" class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">Sort</label>
+                                <select id="sortSelect" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none">
+                                    <option value="original">Original</option>
+                                    <option value="val-desc">Value ↓</option>
+                                    <option value="val-asc">Value ↑</option>
+                                    <option value="label-asc">Label A–Z</option>
+                                </select>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="p-4 space-y-3.5">
+                        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Appearance</h2>
+
+                        <div class="space-y-2">
+                            <input type="text" id="chartTitleInput" placeholder="Chart title" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2.5 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 dark:focus:ring-neutral-100/10">
+                            <input type="text" id="chartSubtitleInput" placeholder="Optional subtitle" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2.5 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 dark:focus:ring-neutral-100/10">
+                        </div>
+
+                        <div class="space-y-1">
+                            <label for="numberFormatSelect" class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">Number Format</label>
+                            <select id="numberFormatSelect" class="w-full bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-md px-2.5 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none">
+                                <option value="auto">Auto</option>
+                                <option value="currency">Currency ($)</option>
+                                <option value="percent">Percent (%)</option>
+                                <option value="compact">Compact (1.2K)</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <span class="block text-xs font-medium text-neutral-700 dark:text-neutral-300">Color Palette</span>
+                            <div id="paletteList" class="space-y-1.5"></div>
+                        </div>
+
+                        <div class="space-y-1 sm:space-y-2.5 pt-1">
+                            <label class="flex items-center justify-between cursor-pointer py-2 sm:py-0 min-h-[40px] sm:min-h-0">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Stacked series</span>
+                                <input type="checkbox" id="optStacked" class="sr-only peer">
+                                <div class="w-8 h-4.5 bg-neutral-200 dark:bg-neutral-800 rounded-full peer peer-checked:bg-[#111111] dark:peer-checked:bg-[#f4f4f5] relative toggle-track p-0.5">
+                                    <div class="w-3.5 h-3.5 bg-white dark:bg-[#121212] rounded-full shadow-sm toggle-thumb peer-checked:translate-x-3.5"></div>
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between cursor-pointer py-2 sm:py-0 min-h-[40px] sm:min-h-0">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Smooth curves</span>
+                                <input type="checkbox" id="optSmooth" class="sr-only peer" checked>
+                                <div class="w-8 h-4.5 bg-neutral-200 dark:bg-neutral-800 rounded-full peer peer-checked:bg-[#111111] dark:peer-checked:bg-[#f4f4f5] relative toggle-track p-0.5">
+                                    <div class="w-3.5 h-3.5 bg-white dark:bg-[#121212] rounded-full shadow-sm toggle-thumb peer-checked:translate-x-3.5"></div>
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between cursor-pointer py-2 sm:py-0 min-h-[40px] sm:min-h-0">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Data labels</span>
+                                <input type="checkbox" id="optDataLabels" class="sr-only peer">
+                                <div class="w-8 h-4.5 bg-neutral-200 dark:bg-neutral-800 rounded-full peer peer-checked:bg-[#111111] dark:peer-checked:bg-[#f4f4f5] relative toggle-track p-0.5">
+                                    <div class="w-3.5 h-3.5 bg-white dark:bg-[#121212] rounded-full shadow-sm toggle-thumb peer-checked:translate-x-3.5"></div>
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between cursor-pointer py-2 sm:py-0 min-h-[40px] sm:min-h-0">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Average line</span>
+                                <input type="checkbox" id="optAvgLine" class="sr-only peer">
+                                <div class="w-8 h-4.5 bg-neutral-200 dark:bg-neutral-800 rounded-full peer peer-checked:bg-[#111111] dark:peer-checked:bg-[#f4f4f5] relative toggle-track p-0.5">
+                                    <div class="w-3.5 h-3.5 bg-white dark:bg-[#121212] rounded-full shadow-sm toggle-thumb peer-checked:translate-x-3.5"></div>
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between cursor-pointer py-2 sm:py-0 min-h-[40px] sm:min-h-0">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Show gridlines</span>
+                                <input type="checkbox" id="optGridlines" class="sr-only peer" checked>
+                                <div class="w-8 h-4.5 bg-neutral-200 dark:bg-neutral-800 rounded-full peer peer-checked:bg-[#111111] dark:peer-checked:bg-[#f4f4f5] relative toggle-track p-0.5">
+                                    <div class="w-3.5 h-3.5 bg-white dark:bg-[#121212] rounded-full shadow-sm toggle-thumb peer-checked:translate-x-3.5"></div>
+                                </div>
+                            </label>
+
+                            <div class="pt-1 flex items-center justify-between">
+                                <span class="text-xs text-neutral-700 dark:text-neutral-300">Legend</span>
+                                <div class="inline-flex bg-neutral-100 dark:bg-neutral-900 p-0.5 rounded-md border border-[#e5e5e5] dark:border-[#262626]">
+                                    <button data-legend="top" class="legend-btn px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-[11px] font-medium rounded transition-colors bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm">Top</button>
+                                    <button data-legend="bottom" class="legend-btn px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-[11px] font-medium rounded transition-colors text-neutral-500 dark:text-neutral-400">Bottom</button>
+                                    <button data-legend="hidden" class="legend-btn px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-[11px] font-medium rounded transition-colors text-neutral-500 dark:text-neutral-400">Hidden</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <div id="panelData" class="hidden p-4 space-y-4">
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="sidebarBlankTableBtn" class="inline-flex items-center justify-center gap-1.5 px-2 py-2.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                            <span>Blank Table</span>
+                        </button>
+                        <button id="sidebarClearAllBtn" class="inline-flex items-center justify-center gap-1.5 px-2 py-2.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap border border-[#e5e5e5] dark:border-[#262626] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                            <span>Clear All</span>
+                        </button>
+                    </div>
+
+                    <div id="sidebarDropZone" class="border border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-500 dark:hover:border-neutral-500 rounded-lg p-4 text-center cursor-pointer transition-colors bg-[#fafafa] dark:bg-neutral-900/40">
+                        <svg class="w-5 h-5 mx-auto mb-1.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <p class="text-xs font-medium text-neutral-800 dark:text-neutral-200">Upload CSV, TSV, or JSON</p>
+                        <p class="text-[11px] text-neutral-400 mt-0.5">Click to browse or drop anywhere</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sample Datasets</h3>
+                            <span class="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Demo presets</span>
+                        </div>
+                        <div id="samplePresetList" class="space-y-1"></div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label for="rawEditor" class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Raw CSV / JSON</label>
+                            <span id="rawStatusBadge" class="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Synced
+                            </span>
+                        </div>
+                        <textarea id="rawEditor" spellcheck="false" placeholder="Paste CSV, TSV, or JSON array here..." class="w-full h-56 bg-[#fafafa] dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] rounded-lg p-2.5 font-mono text-[11px] leading-relaxed text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 dark:focus:ring-neutral-100/10 resize-y"></textarea>
+                        <div class="flex items-center justify-between text-[11px] text-neutral-400 font-mono">
+                            <span id="rawDimCount">0 rows · 0 cols</span>
+                            <span>Auto-parses live</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#fafafa] dark:bg-[#0a0a0a]">
+
+            <div id="sampleNoticeBar" class="shrink-0 bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-200/80 dark:border-amber-900/60 px-3 sm:px-6 py-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2">
+                <div class="flex items-start sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+                    <div class="flex items-center gap-2 pt-1 sm:pt-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                        <span><strong>Sample Data</strong> — Viewing sample data. Edit freely, upload your own file, or start from scratch.</span>
+                    </div>
+                    <button id="bannerDismissBtn" aria-label="Dismiss" title="Dismiss" class="sm:hidden min-w-[36px] min-h-[36px] -mr-1 -mt-0.5 flex items-center justify-center rounded-md text-amber-700 dark:text-amber-400 hover:text-amber-950 dark:hover:text-amber-100 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 shrink-0">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="bannerScratchBtn" class="px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-[11px] font-medium bg-amber-900 dark:bg-amber-200 text-white dark:text-amber-950 hover:opacity-90 transition-opacity">Start from Scratch</button>
+                    <button id="bannerUploadBtn" class="px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-[11px] font-medium border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors">Upload File</button>
+                    <button id="bannerSwitchBtn" class="px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-[11px] font-medium border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors">Switch Sample</button>
+                    <button id="bannerDismissBtnDesktop" title="Dismiss" class="hidden sm:inline-flex p-1 text-amber-700 dark:text-amber-400 hover:text-amber-950 dark:hover:text-amber-100">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div id="viewChart" class="flex-1 overflow-y-auto p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
+
+                <div id="kpiStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 shrink-0"></div>
+
+                <div id="chartCard" class="flex-1 min-h-[340px] sm:min-h-[380px] bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl p-3.5 sm:p-7 flex flex-col">
+                    <div id="chartHeaderBlock" class="mb-3 sm:mb-5 shrink-0">
+                        <h1 id="displayTitle" class="text-base sm:text-lg font-semibold tracking-tight text-[#111111] dark:text-[#f4f4f5]">Company Financials</h1>
+                        <p id="displaySubtitle" class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5"></p>
+                    </div>
+                    <div class="relative flex-1 w-full min-h-[260px] sm:min-h-[280px]">
+                        <canvas id="mainChartCanvas"></canvas>
+                    </div>
+                </div>
+
+                <div id="chartEmptyState" class="hidden flex-1 min-h-[380px] bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl p-8 flex flex-col items-center justify-center text-center">
+                    <div class="w-11 h-11 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-[#e5e5e5] dark:border-[#262626] flex items-center justify-center mb-4 text-neutral-500">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="8"/><line x1="18" y1="20" x2="18" y2="4"/></svg>
+                    </div>
+                    <h2 class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Your canvas is empty</h2>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mt-1">Build a dataset from scratch in the interactive table, drop a CSV/JSON file anywhere on this window, or load a sample dataset.</p>
+                    <div class="flex flex-wrap items-center justify-center gap-2 mt-5">
+                        <button id="emptyBlankTableBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] hover:opacity-90 transition-opacity">Create Blank Table</button>
+                        <button id="emptyUploadBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[#e5e5e5] dark:border-[#262626] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">Upload CSV / JSON</button>
+                        <button id="emptySampleBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[#e5e5e5] dark:border-[#262626] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">Load Sample Data</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="viewTable" class="hidden flex-1 flex flex-col overflow-hidden p-3 sm:p-6 gap-3">
+
+                <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 shrink-0">
+                    <div class="flex items-center gap-2 w-full sm:w-auto sm:flex-1">
+                        <div class="relative flex-1 sm:max-w-xs">
+                            <svg class="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="text" id="tableSearchInput" placeholder="Filter rows..." class="w-full bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-md pl-8 pr-3 py-2 sm:py-1.5 text-xs text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 dark:focus:ring-neutral-100/10">
+                        </div>
+                        <span id="tableSummaryCounter" class="text-[11px] font-mono text-neutral-400 shrink-0">0 rows · 0 cols</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button id="tableUndoBtn" title="Undo (⌘Z)" class="inline-flex items-center justify-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium border border-[#e5e5e5] dark:border-[#262626] bg-white dark:bg-[#121212] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-40 transition-colors">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                            <span>Undo</span>
+                        </button>
+                        <button id="tableAddColBtn" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium border border-[#e5e5e5] dark:border-[#262626] bg-white dark:bg-[#121212] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
+                            + Add Column
+                        </button>
+                        <button id="tableAddRowBtn" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] hover:opacity-90 transition-opacity">
+                            + Add Row
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 min-h-0 flex flex-col">
+                    <div class="max-h-full bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl overflow-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead id="tableHead" class="sticky top-0 bg-[#fafafa] dark:bg-[#171717] border-b border-[#e5e5e5] dark:border-[#262626] z-10"></thead>
+                            <tbody id="tableBody" class="divide-y divide-[#e5e5e5]/60 dark:divide-[#262626]/60 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <p class="text-[11px] text-neutral-400 shrink-0">Click any header to rename it, or click any cell to edit. Press <kbd class="px-1 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 font-mono text-[10px]">Enter</kbd> or <kbd class="px-1 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 font-mono text-[10px]">Tab</kbd> to move smoothly.</p>
+            </div>
+
+            <div id="viewStats" class="hidden flex-1 overflow-y-auto p-3 sm:p-6">
+                <div class="max-w-5xl mx-auto space-y-4 sm:space-y-5">
+
+                    <div id="statsMetaStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3"></div>
+
+                    <div class="bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl overflow-hidden">
+                        <div class="px-4 sm:px-5 py-3.5 border-b border-[#e5e5e5] dark:border-[#262626]">
+                            <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Numeric Column Summary</h2>
+                        </div>
+                        <div id="statsTableContainer" class="overflow-x-auto"></div>
+                    </div>
+
+                    <div id="statsCatCard" class="hidden bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl overflow-hidden">
+                        <div class="px-4 sm:px-5 py-3.5 border-b border-[#e5e5e5] dark:border-[#262626]">
+                            <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Categorical Column Summary</h2>
+                        </div>
+                        <div id="statsCatContainer" class="overflow-x-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
     <script>
-        const csvDataEl = document.getElementById('csvData');
-        const csvFileEl = document.getElementById('csvFile');
-        const chartTypeEl = document.getElementById('chartType');
-        const xColumnEl = document.getElementById('xColumn');
-        const yColumnEl = document.getElementById('yColumn');
-        const generateChartBtn = document.getElementById('generateChartBtn');
-        const chartTitleEl = document.getElementById('chartTitle');
-        const xColumnLabelEl = document.getElementById('xColumnLabel');
-        const yColumnLabelEl = document.getElementById('yColumnLabel');
-        const chartPlaceholderEl = document.getElementById('chartPlaceholder');
-        const myChartCanvas = document.getElementById('myChart');
-        const ctx = myChartCanvas.getContext('2d');
 
-        let myChart = null;
-        let parsedData = null;
-
-        const getRandomColor = () => {
-            const r = Math.floor(Math.random() * 255);
-            const g = Math.floor(Math.random() * 255);
-            const b = Math.floor(Math.random() * 255);
-            return `rgba(${r}, ${g}, ${b}, 0.7)`;
+        const SAMPLE_DATASETS = {
+            financials: {
+                name: 'Company Financials',
+                desc: 'Year, Revenue, Expenses, Profit',
+                title: 'Company Financials',
+                subtitle: 'Annual revenue, operating expenses, and net profit (2018–2024)',
+                chartType: 'bar',
+                format: 'currency',
+                csv: `Year,Revenue,Expenses,Profit
+2018,1000,600,400
+2019,1180,650,530
+2020,980,700,280
+2021,1350,760,590
+2022,1620,860,760
+2023,1890,940,950
+2024,2240,1050,1190`
+            },
+            saas: {
+                name: 'SaaS Monthly Growth',
+                desc: 'Month, MRR, New Users, Churn Rate',
+                title: 'SaaS Monthly Growth',
+                subtitle: 'Recurring revenue expansion and user acquisition',
+                chartType: 'area',
+                format: 'auto',
+                csv: `Month,MRR,New Users,Churn Rate
+Jan,42000,310,2.4
+Feb,46500,345,2.2
+Mar,51200,390,2.1
+Apr,55800,420,2.3
+May,62400,485,1.9
+Jun,69100,530,1.8
+Jul,76800,590,1.7
+Aug,84500,640,1.6`
+            },
+            products: {
+                name: 'Product Category Sales',
+                desc: 'Category, Q1, Q2, Q3, Q4',
+                title: 'Product Category Sales',
+                subtitle: 'Quarterly sales performance across core lines',
+                chartType: 'bar',
+                format: 'compact',
+                csv: `Category,Q1,Q2,Q3,Q4
+Hardware,48000,52000,61000,74000
+Software,64000,71000,78000,89000
+Services,32000,35000,39000,44000
+Accessories,18000,21000,24000,31000`
+            },
+            climate: {
+                name: 'City Climate Comparison',
+                desc: 'City, Avg Temp °C, Rainfall mm, Sunshine hrs',
+                title: 'City Climate Comparison',
+                subtitle: 'Annual average temperature, precipitation, and sunshine',
+                chartType: 'radar',
+                format: 'auto',
+                csv: `City,Avg Temp °C,Rainfall mm,Sunshine hrs
+Tokyo,16,1530,1880
+London,11,600,1630
+Lisbon,17,770,2800
+Zurich,9,1130,1560
+Sydney,18,1210,2630`
+            }
         };
-        
-        const parseAndPopulate = () => {
-            const csvText = csvDataEl.value.trim();
-            if (!csvText) return;
 
-            Papa.parse(csvText, {
-                header: true,
-                skipEmptyLines: true,
-                complete: (results) => {
-                    parsedData = results;
-                    const headers = results.meta.fields;
-                    
-                    xColumnEl.innerHTML = '';
-                    yColumnEl.innerHTML = '';
+        const COLOR_PALETTES = {
+            monochrome: { name: 'Monochrome Ink', colors: ['#111111', '#525252', '#737373', '#a3a3a3', '#d4d4d4', '#404040'] },
+            indigo: { name: 'Indigo Slate', colors: ['#4f46e5', '#64748b', '#0ea5e9', '#6366f1', '#94a3b8', '#334155'] },
+            nordic: { name: 'Nordic Earth', colors: ['#0f766e', '#b45309', '#4d7c0f', '#3b82f6', '#78350f', '#64748b'] },
+            vivid: { name: 'Editorial Vivid', colors: ['#2563eb', '#e11d48', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'] },
+            sage: { name: 'Emerald Sage', colors: ['#059669', '#34d399', '#065f46', '#6ee7b7', '#047857', '#a7f3d0'] }
+        };
 
-                    headers.forEach(header => {
-                        const option1 = document.createElement('option');
-                        option1.value = header;
-                        option1.textContent = header;
-                        xColumnEl.appendChild(option1);
+        const CHART_TYPES = [
+            { id: 'bar', label: 'Bar', svg: '<rect x="4" y="10" width="4" height="10" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="13" width="4" height="7" rx="1"/>' },
+            { id: 'hbar', label: 'H-Bar', svg: '<rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="9" height="4" rx="1"/>' },
+            { id: 'line', label: 'Line', svg: '<polyline points="3 17 9 11 14 14 21 6"/>' },
+            { id: 'area', label: 'Area', svg: '<path d="M3 18 9 11l5 3 7-8v12H3Z" fill="currentColor" fill-opacity="0.18"/><polyline points="3 18 9 11 14 14 21 6"/>' },
+            { id: 'doughnut', label: 'Doughnut', svg: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>' },
+            { id: 'pie', label: 'Pie', svg: '<circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/>' },
+            { id: 'scatter', label: 'Scatter', svg: '<circle cx="7" cy="15" r="1.5" fill="currentColor"/><circle cx="11" cy="9" r="1.5" fill="currentColor"/><circle cx="16" cy="13" r="1.5" fill="currentColor"/><circle cx="17" cy="7" r="1.5" fill="currentColor"/>' },
+            { id: 'radar', label: 'Radar', svg: '<polygon points="12 3 20 8.5 17 18 7 18 4 8.5"/>' }
+        ];
 
-                        const option2 = document.createElement('option');
-                        option2.value = header;
-                        option2.textContent = header;
-                        yColumnEl.appendChild(option2);
-                    });
-                    
-                    if(headers.length > 1) {
-                        yColumnEl.selectedIndex = 1;
-                    }
-                },
-                error: (err) => {
-                    console.error("Error parsing CSV:", err);
-                    alert("There was an error parsing your CSV data. Please check the console for details.");
-                }
+        const state = {
+            headers: [],
+            rows: [],
+            dataStatus: 'sample',
+            activeSampleKey: 'financials',
+            sampleBannerDismissed: false,
+            chartType: 'bar',
+            xColumn: '',
+            yColumns: [],
+            aggregation: 'raw',
+            sort: 'original',
+            title: '',
+            subtitle: '',
+            numberFormat: 'auto',
+            palette: 'indigo',
+            options: {
+                stacked: false,
+                smooth: true,
+                dataLabels: false,
+                avgLine: false,
+                gridlines: true,
+                legendPos: 'top'
+            },
+            activeView: 'chart',
+            tableSearch: '',
+            tableSort: { col: null, asc: true },
+            savedMultiYColumns: null,
+            darkMode: false,
+            sidebarOpenDesktop: true
+        };
+
+        const undoStack = [];
+        const MAX_UNDO = 30;
+        let chartInstance = null;
+        let rawDebounce = null;
+
+        function pushUndoState() {
+            undoStack.push({
+                headers: [...state.headers],
+                rows: state.rows.map(r => ({ ...r })),
+                dataStatus: state.dataStatus
             });
+            if (undoStack.length > MAX_UNDO) undoStack.shift();
+            updateUndoButton();
+        }
+
+        function performUndo() {
+            if (!undoStack.length) {
+                showToast('Nothing to undo');
+                return;
+            }
+            const prev = undoStack.pop();
+            state.headers = prev.headers;
+            state.rows = prev.rows;
+            state.dataStatus = prev.dataStatus;
+            updateUndoButton();
+            syncStateToRawEditor();
+            reconcileAxisSelection(true);
+            renderAll();
+            showToast('Undid last change');
+        }
+
+        function updateUndoButton() {
+            dom.tableUndoBtn.disabled = undoStack.length === 0;
+        }
+
+        const dom = {
+            globalDropOverlay: document.getElementById('globalDropOverlay'),
+            globalFileInput: document.getElementById('globalFileInput'),
+            headerStatusPill: document.getElementById('headerStatusPill'),
+            headerScratchBtn: document.getElementById('headerScratchBtn'),
+            mobileMenuBtn: document.getElementById('mobileMenuBtn'),
+            desktopSidebarToggleBtn: document.getElementById('desktopSidebarToggleBtn'),
+            themeToggleBtn: document.getElementById('themeToggleBtn'),
+            exportMenuBtn: document.getElementById('exportMenuBtn'),
+            exportDropdown: document.getElementById('exportDropdown'),
+
+            sidebar: document.getElementById('sidebar'),
+            mobileSidebarCloseBtn: document.getElementById('mobileSidebarCloseBtn'),
+            mobileBackdrop: document.getElementById('mobileBackdrop'),
+            panelVisualize: document.getElementById('panelVisualize'),
+            panelData: document.getElementById('panelData'),
+
+            chartTypeGrid: document.getElementById('chartTypeGrid'),
+            activeChartTypeName: document.getElementById('activeChartTypeName'),
+            xColumnSelect: document.getElementById('xColumnSelect'),
+            xAxisLabel: document.getElementById('xAxisLabel'),
+            yAxisLabel: document.getElementById('yAxisLabel'),
+            yAxisHint: document.getElementById('yAxisHint'),
+            ySeriesChips: document.getElementById('ySeriesChips'),
+            aggregationSelect: document.getElementById('aggregationSelect'),
+            sortSelect: document.getElementById('sortSelect'),
+            chartTitleInput: document.getElementById('chartTitleInput'),
+            chartSubtitleInput: document.getElementById('chartSubtitleInput'),
+            numberFormatSelect: document.getElementById('numberFormatSelect'),
+            paletteList: document.getElementById('paletteList'),
+
+            optStacked: document.getElementById('optStacked'),
+            optSmooth: document.getElementById('optSmooth'),
+            optDataLabels: document.getElementById('optDataLabels'),
+            optAvgLine: document.getElementById('optAvgLine'),
+            optGridlines: document.getElementById('optGridlines'),
+
+            sidebarBlankTableBtn: document.getElementById('sidebarBlankTableBtn'),
+            sidebarClearAllBtn: document.getElementById('sidebarClearAllBtn'),
+            sidebarDropZone: document.getElementById('sidebarDropZone'),
+            samplePresetList: document.getElementById('samplePresetList'),
+            rawEditor: document.getElementById('rawEditor'),
+            rawStatusBadge: document.getElementById('rawStatusBadge'),
+            rawDimCount: document.getElementById('rawDimCount'),
+
+            sampleNoticeBar: document.getElementById('sampleNoticeBar'),
+            bannerScratchBtn: document.getElementById('bannerScratchBtn'),
+            bannerUploadBtn: document.getElementById('bannerUploadBtn'),
+            bannerSwitchBtn: document.getElementById('bannerSwitchBtn'),
+            bannerDismissBtn: document.getElementById('bannerDismissBtn'),
+            bannerDismissBtnDesktop: document.getElementById('bannerDismissBtnDesktop'),
+
+            viewChart: document.getElementById('viewChart'),
+            viewTable: document.getElementById('viewTable'),
+            viewStats: document.getElementById('viewStats'),
+
+            kpiStrip: document.getElementById('kpiStrip'),
+            chartCard: document.getElementById('chartCard'),
+            chartEmptyState: document.getElementById('chartEmptyState'),
+            displayTitle: document.getElementById('displayTitle'),
+            displaySubtitle: document.getElementById('displaySubtitle'),
+            mainChartCanvas: document.getElementById('mainChartCanvas'),
+
+            emptyBlankTableBtn: document.getElementById('emptyBlankTableBtn'),
+            emptyUploadBtn: document.getElementById('emptyUploadBtn'),
+            emptySampleBtn: document.getElementById('emptySampleBtn'),
+
+            tableSearchInput: document.getElementById('tableSearchInput'),
+            tableSummaryCounter: document.getElementById('tableSummaryCounter'),
+            tableUndoBtn: document.getElementById('tableUndoBtn'),
+            tableAddColBtn: document.getElementById('tableAddColBtn'),
+            tableAddRowBtn: document.getElementById('tableAddRowBtn'),
+            tableHead: document.getElementById('tableHead'),
+            tableBody: document.getElementById('tableBody'),
+
+            statsMetaStrip: document.getElementById('statsMetaStrip'),
+            statsTableContainer: document.getElementById('statsTableContainer'),
+            statsCatCard: document.getElementById('statsCatCard'),
+            statsCatContainer: document.getElementById('statsCatContainer'),
+            toastContainer: document.getElementById('toastContainer')
         };
-        
-        const generateChart = () => {
-            if (!parsedData || parsedData.data.length === 0) {
-                alert("Please provide valid CSV data first.");
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function toNumber(val) {
+            if (typeof val === 'number') return val;
+            if (val === null || val === undefined || String(val).trim() === '') return NaN;
+            return Number(String(val).replace(/[$,%\s,]/g, ''));
+        }
+
+        function isNumericColumn(col) {
+            if (!state.rows.length) return false;
+            let valid = 0, nonEmpty = 0;
+            for (const r of state.rows) {
+                const raw = String(r[col] ?? '').trim();
+                if (raw !== '') {
+                    nonEmpty++;
+                    if (!Number.isNaN(toNumber(raw))) valid++;
+                }
+            }
+            return nonEmpty > 0 && valid >= nonEmpty * 0.5;
+        }
+
+        function formatValue(val, fmt = state.numberFormat) {
+            if (val === null || val === undefined || Number.isNaN(val)) return '—';
+            if (fmt === 'currency') {
+                return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: Math.abs(val) >= 100 ? 0 : 2 }).format(val);
+            }
+            if (fmt === 'percent') {
+                return `${Number(val).toFixed(1)}%`;
+            }
+            if (fmt === 'compact') {
+                return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(val);
+            }
+
+            if (Math.abs(val) >= 1e6) return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 }).format(val);
+            return Number.isInteger(val) ? val.toLocaleString() : val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+        }
+
+        function hexToRgba(hex, alpha) {
+            const c = hex.replace('#', '');
+            return `rgba(${parseInt(c.slice(0,2),16)}, ${parseInt(c.slice(2,4),16)}, ${parseInt(c.slice(4,6),16)}, ${alpha})`;
+        }
+
+        function showToast(msg, type = 'info') {
+            const dot = type === 'success' ? 'bg-emerald-500' : type === 'error' ? 'bg-rose-500' : 'bg-neutral-400';
+            const el = document.createElement('div');
+            el.className = 'toast-enter pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] text-xs font-medium shadow-lg border border-neutral-800 dark:border-neutral-200';
+            el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dot}"></span><span>${escapeHtml(msg)}</span>`;
+            dom.toastContainer.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 180ms ease';
+                setTimeout(() => el.remove(), 200);
+            }, 2500);
+        }
+
+        function isSingleYChart(type) {
+            return type === 'pie' || type === 'doughnut' || type === 'scatter';
+        }
+
+        function isYearLikeColumn(col) {
+            return /^(year|yr)$/i.test(String(col || '').trim());
+        }
+
+        function getEffectiveChartFormat() {
+            return state.aggregation === 'count' ? 'auto' : state.numberFormat;
+        }
+
+        function getContrastTextColor(hex) {
+            const c = hex.replace('#', '');
+            const r = parseInt(c.slice(0, 2), 16);
+            const g = parseInt(c.slice(2, 4), 16);
+            const b = parseInt(c.slice(4, 6), 16);
+            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return luminance > 0.62 ? '#111111' : '#ffffff';
+        }
+
+        const prismDataLabelsPlugin = {
+            id: 'prismDataLabels',
+            afterDatasetsDraw(chart) {
+                if (!state.options.dataLabels) return;
+                const { ctx } = chart;
+                const isDark = state.darkMode;
+                const fmt = getEffectiveChartFormat();
+                ctx.save();
+                ctx.font = '500 10px "JetBrains Mono", monospace';
+                ctx.fillStyle = isDark ? '#d4d4d8' : '#3f3f46';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+
+                const isCircular = chart.config.type === 'pie' || chart.config.type === 'doughnut';
+                const isStackedBar = chart.config.type === 'bar' && Boolean(chart.options.scales?.y?.stacked || chart.options.scales?.x?.stacked);
+                const palette = COLOR_PALETTES[state.palette].colors;
+
+                chart.data.datasets.forEach((ds, dsIdx) => {
+                    const meta = chart.getDatasetMeta(dsIdx);
+                    if (meta.hidden) return;
+                    const segColor = palette[dsIdx % palette.length];
+                    meta.data.forEach((el, idx) => {
+                        const rawVal = ds.data[idx];
+                        const val = typeof rawVal === 'object' && rawVal !== null ? rawVal.y : rawVal;
+                        if (val === null || val === undefined || Number.isNaN(val)) return;
+                        const label = formatValue(val, fmt);
+                        const pos = el.tooltipPosition();
+                        if (isCircular) {
+                            ctx.textBaseline = 'middle';
+                            ctx.fillStyle = getContrastTextColor(palette[idx % palette.length]);
+                            ctx.fillText(label, pos.x, pos.y);
+                        } else if (isStackedBar) {
+                            if (chart.options.indexAxis === 'y') {
+                                const segW = Math.abs(el.x - el.base);
+                                if (segW < 34) return;
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillStyle = getContrastTextColor(segColor);
+                                ctx.fillText(label, (el.x + el.base) / 2, el.y);
+                            } else {
+                                const segH = Math.abs(el.base - el.y);
+                                if (segH < 16) return;
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillStyle = getContrastTextColor(segColor);
+                                ctx.fillText(label, el.x, (el.y + el.base) / 2);
+                            }
+                        } else if (chart.options.indexAxis === 'y') {
+                            ctx.textAlign = 'left';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillStyle = isDark ? '#d4d4d8' : '#3f3f46';
+                            ctx.fillText(label, pos.x + 6, pos.y);
+                        } else {
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'bottom';
+                            ctx.fillStyle = isDark ? '#d4d4d8' : '#3f3f46';
+                            ctx.fillText(label, pos.x, pos.y - 5);
+                        }
+                    });
+                });
+                ctx.restore();
+            }
+        };
+
+        const prismAverageLinePlugin = {
+            id: 'prismAverageLine',
+            afterDatasetsDraw(chart) {
+                if (!state.options.avgLine) return;
+                const type = chart.config.type;
+                if (type === 'pie' || type === 'doughnut' || type === 'radar' || chart.options.indexAxis === 'y') return;
+                const yScale = chart.scales.y;
+                if (!yScale) return;
+
+                const firstDs = chart.data.datasets[0];
+                if (!firstDs || !firstDs.data.length) return;
+                const nums = firstDs.data.map(v => typeof v === 'object' && v !== null ? v.y : v).filter(n => typeof n === 'number' && !Number.isNaN(n));
+                if (!nums.length) return;
+                const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+                const yPixel = yScale.getPixelForValue(avg);
+
+                const { ctx, chartArea: { left, right } } = chart;
+                ctx.save();
+                ctx.beginPath();
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1.25;
+                ctx.strokeStyle = state.darkMode ? 'rgba(244,244,245,0.45)' : 'rgba(17,17,17,0.45)';
+                ctx.moveTo(left, yPixel);
+                ctx.lineTo(right, yPixel);
+                ctx.stroke();
+
+                const text = `Avg: ${formatValue(avg, getEffectiveChartFormat())}`;
+                ctx.font = '500 10px "JetBrains Mono", monospace';
+                const textW = ctx.measureText(text).width + 10;
+                ctx.fillStyle = state.darkMode ? '#262626' : '#111111';
+                ctx.beginPath();
+                ctx.roundRect(right - textW - 4, yPixel - 18, textW, 16, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, right - 9, yPixel - 10);
+                ctx.restore();
+            }
+        };
+
+        function parseRawInput(text, markAsCustom = true) {
+            const trimmed = text.trim();
+            if (!trimmed) {
+                state.headers = [];
+                state.rows = [];
+                state.dataStatus = 'empty';
+                setRawStatus(true, 'Empty');
+                renderAll();
                 return;
             }
 
-            if (myChart) {
-                myChart.destroy();
-            }
-            
-            chartPlaceholderEl.style.display = 'none';
-            myChartCanvas.style.display = 'block';
+            try {
+                let headers = [];
+                let rows = [];
 
-            const chartType = chartTypeEl.value;
-            const xColumn = xColumnEl.value;
-            const yColumn = yColumnEl.value;
-            const chartTitle = chartTitleEl.value;
-            
-            if (!xColumn || !yColumn) {
-                alert("Please select columns for both axes.");
+                if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+                    const parsedJson = JSON.parse(trimmed);
+                    const arr = Array.isArray(parsedJson) ? parsedJson : [parsedJson];
+                    if (!arr.length || typeof arr[0] !== 'object') throw new Error('JSON must be an array of objects');
+                    const keySet = new Set();
+                    arr.forEach(item => Object.keys(item || {}).forEach(k => keySet.add(k)));
+                    headers = Array.from(keySet);
+                    rows = arr.map(item => {
+                        const row = {};
+                        headers.forEach(h => row[h] = item[h] !== undefined && item[h] !== null ? String(item[h]) : '');
+                        return row;
+                    });
+                } else {
+                    const res = Papa.parse(trimmed, { header: true, skipEmptyLines: 'greedy' });
+                    if (!res.meta.fields || !res.meta.fields.length) throw new Error('No columns found');
+                    headers = res.meta.fields.map(h => h.trim()).filter(Boolean);
+                    rows = res.data.map(r => {
+                        const row = {};
+                        headers.forEach(h => row[h] = r[h] !== undefined ? String(r[h]).trim() : '');
+                        return row;
+                    });
+                }
+
+                state.headers = headers;
+                state.rows = rows;
+                if (markAsCustom) state.dataStatus = 'custom';
+                setRawStatus(true, 'Synced');
+                reconcileAxisSelection(true);
+                renderAll();
+            } catch (err) {
+                setRawStatus(false, 'Invalid syntax');
+            }
+        }
+
+        function setRawStatus(ok, label) {
+            dom.rawStatusBadge.className = `inline-flex items-center gap-1 text-[11px] font-mono ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+            dom.rawStatusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-500' : 'bg-rose-500'}"></span>${label}`;
+        }
+
+        function syncStateToRawEditor() {
+            if (!state.headers.length) {
+                dom.rawEditor.value = '';
+            } else {
+                dom.rawEditor.value = Papa.unparse({ fields: state.headers, data: state.rows });
+            }
+            dom.rawDimCount.textContent = `${state.rows.length} rows · ${state.headers.length} cols`;
+            dom.tableSummaryCounter.textContent = `${state.rows.length} rows · ${state.headers.length} cols`;
+        }
+
+        function reconcileAxisSelection(preserveExisting) {
+            if (!state.headers.length) {
+                state.xColumn = '';
+                state.yColumns = [];
                 return;
             }
+            if (!preserveExisting || !state.headers.includes(state.xColumn)) {
+                state.xColumn = state.headers[0];
+            }
+            const validY = state.yColumns.filter(c => state.headers.includes(c));
+            if (!preserveExisting || !validY.length) {
+                const numericCols = state.headers.filter((h, i) => i > 0 && isNumericColumn(h));
+                const fallback = state.headers[1] ? [state.headers[1]] : [state.headers[0]];
+                state.yColumns = isSingleYChart(state.chartType)
+                    ? [numericCols[0] || fallback[0]]
+                    : (numericCols.length ? numericCols.slice(0, 4) : fallback);
+            } else {
+                state.yColumns = isSingleYChart(state.chartType) ? [validY[0]] : validY;
+            }
+        }
 
-            let labels, data, chartConfig;
+        function loadSampleDataset(key) {
+            const ds = SAMPLE_DATASETS[key];
+            if (!ds) return;
+            state.activeSampleKey = key;
+            state.dataStatus = 'sample';
+            state.sampleBannerDismissed = false;
+            state.savedMultiYColumns = null;
+            state.tableSort = { col: null, asc: true };
+            state.tableSearch = '';
+            dom.tableSearchInput.value = '';
+            state.title = ds.title;
+            state.subtitle = ds.subtitle;
+            state.chartType = ds.chartType;
+            state.numberFormat = ds.format || 'auto';
+            state.aggregation = 'raw';
+            state.sort = 'original';
 
-            if (chartType === 'scatter') {
-                data = parsedData.data.map(row => ({
-                    x: parseFloat(row[xColumn]),
-                    y: parseFloat(row[yColumn])
+            dom.chartTitleInput.value = state.title;
+            dom.chartSubtitleInput.value = state.subtitle;
+            dom.numberFormatSelect.value = state.numberFormat;
+            dom.aggregationSelect.value = 'raw';
+            dom.sortSelect.value = 'original';
+            dom.rawEditor.value = ds.csv;
+
+            parseRawInput(ds.csv, false);
+            renderSamplePresetList();
+        }
+
+        function startBlankTable() {
+            pushUndoState();
+            state.headers = ['Label', 'Value'];
+            state.rows = [
+                { Label: '', Value: '' },
+                { Label: '', Value: '' },
+                { Label: '', Value: '' }
+            ];
+            state.dataStatus = 'custom';
+            state.savedMultiYColumns = null;
+            state.tableSort = { col: null, asc: true };
+            state.tableSearch = '';
+            dom.tableSearchInput.value = '';
+            state.title = 'Untitled Chart';
+            state.subtitle = '';
+            state.xColumn = 'Label';
+            state.yColumns = ['Value'];
+            dom.chartTitleInput.value = state.title;
+            dom.chartSubtitleInput.value = '';
+            syncStateToRawEditor();
+            switchView('table');
+            renderSamplePresetList();
+            renderAll();
+            showToast('Blank table ready — type values to visualize live', 'success');
+            setTimeout(() => {
+                const firstInput = dom.tableBody.querySelector('input');
+                if (firstInput) firstInput.focus();
+            }, 50);
+        }
+
+        function clearAllData() {
+            pushUndoState();
+            state.headers = [];
+            state.rows = [];
+            state.xColumn = '';
+            state.yColumns = [];
+            state.savedMultiYColumns = null;
+            state.tableSort = { col: null, asc: true };
+            state.tableSearch = '';
+            dom.tableSearchInput.value = '';
+            state.dataStatus = 'empty';
+            state.title = '';
+            state.subtitle = '';
+            dom.chartTitleInput.value = '';
+            dom.chartSubtitleInput.value = '';
+            syncStateToRawEditor();
+            switchView('chart');
+            renderSamplePresetList();
+            renderAll();
+            showToast('Workspace cleared');
+        }
+
+        function getProcessedData() {
+            const xCol = state.xColumn;
+            const yCols = state.yColumns;
+            if (!xCol || !yCols.length || !state.rows.length) return { labels: [], datasets: [] };
+
+            const nonBlankRows = state.rows.filter(r =>
+                state.headers.some(h => String(r[h] ?? '').trim() !== '')
+            );
+            if (!nonBlankRows.length) return { labels: [], datasets: [] };
+
+            if (state.chartType === 'scatter') {
+                const yCol = yCols[0];
+                const pts = nonBlankRows
+                    .map(r => ({ x: toNumber(r[xCol]), y: toNumber(r[yCol]) }))
+                    .filter(p => !Number.isNaN(p.x) && !Number.isNaN(p.y));
+                return { labels: [], datasets: [{ label: `${yCol} vs ${xCol}`, data: pts }] };
+            }
+
+            let items = [];
+            if (state.aggregation === 'raw') {
+                items = nonBlankRows.map(r => ({
+                    label: String(r[xCol] ?? ''),
+                    values: yCols.map(c => {
+                        const n = toNumber(r[c]);
+                        return Number.isNaN(n) ? 0 : n;
+                    })
                 }));
-                
-                chartConfig = {
-                    type: 'scatter',
-                    data: {
-                        datasets: [{
-                            label: `${yColumn} vs ${xColumn}`,
-                            data: data,
-                            backgroundColor: getRandomColor(),
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { title: { display: true, text: chartTitle, font: { size: 18 } } },
-                        scales: {
-                            x: { title: { display: true, text: xColumn } },
-                            y: { title: { display: true, text: yColumn } }
+            } else {
+                const groups = new Map();
+                nonBlankRows.forEach(r => {
+                    const key = String(r[xCol] ?? '(Blank)');
+                    if (!groups.has(key)) groups.set(key, []);
+                    groups.get(key).push(r);
+                });
+                for (const [key, bucket] of groups.entries()) {
+                    const values = yCols.map(c => {
+                        if (state.aggregation === 'count') return bucket.length;
+                        const nums = bucket.map(r => toNumber(r[c])).filter(n => !Number.isNaN(n));
+                        if (!nums.length) return 0;
+                        const sum = nums.reduce((a, b) => a + b, 0);
+                        return state.aggregation === 'avg' ? Number((sum / nums.length).toFixed(2)) : sum;
+                    });
+                    items.push({ label: key, values });
+                }
+            }
+
+            if (state.sort === 'val-desc') items.sort((a, b) => (b.values[0] || 0) - (a.values[0] || 0));
+            else if (state.sort === 'val-asc') items.sort((a, b) => (a.values[0] || 0) - (b.values[0] || 0));
+            else if (state.sort === 'label-asc') items.sort((a, b) => a.label.localeCompare(b.label));
+
+            const labels = items.map(i => i.label);
+            const datasets = (state.aggregation === 'count' ? [yCols[0]] : yCols).map((col, idx) => ({
+                label: state.aggregation === 'count' ? 'Count' : col,
+                data: items.map(i => i.values[idx])
+            }));
+
+            return { labels, datasets };
+        }
+
+        function renderStatusIndicators() {
+            const pill = dom.headerStatusPill;
+            if (state.dataStatus === 'sample') {
+                pill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60';
+                pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>Sample Data</span>';
+            } else if (state.dataStatus === 'custom') {
+                pill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60';
+                pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Custom Data</span>';
+            } else {
+                pill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border bg-neutral-100 dark:bg-neutral-900 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800';
+                pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-neutral-400"></span><span>Empty</span>';
+            }
+
+            const showBanner = state.dataStatus === 'sample' && !state.sampleBannerDismissed;
+            dom.sampleNoticeBar.classList.toggle('hidden', !showBanner);
+        }
+
+        function renderChartTypeGrid() {
+            dom.chartTypeGrid.innerHTML = CHART_TYPES.map(ct => {
+                const active = state.chartType === ct.id;
+                return `
+                    <button type="button" data-ctype="${ct.id}" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg border text-[10px] font-medium transition-all ${
+                        active
+                            ? 'bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] border-[#111111] dark:border-[#f4f4f5]'
+                            : 'bg-[#fafafa] dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-[#e5e5e5] dark:border-[#262626] hover:border-neutral-400 dark:hover:border-neutral-600'
+                    }">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ct.svg}</svg>
+                        <span>${ct.label}</span>
+                    </button>
+                `;
+            }).join('');
+            const cur = CHART_TYPES.find(c => c.id === state.chartType);
+            dom.activeChartTypeName.textContent = cur ? cur.label : '';
+
+            dom.chartTypeGrid.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const prevSingle = isSingleYChart(state.chartType);
+                    const nextType = btn.dataset.ctype;
+                    const nextSingle = isSingleYChart(nextType);
+                    state.chartType = nextType;
+
+                    if (nextSingle && !prevSingle && state.yColumns.length > 1) {
+                        state.savedMultiYColumns = [...state.yColumns];
+                        state.yColumns = [state.yColumns[0]];
+                    } else if (!nextSingle && prevSingle && state.savedMultiYColumns) {
+                        const restored = state.savedMultiYColumns.filter(c => state.headers.includes(c));
+                        if (restored.length) state.yColumns = restored;
+                        state.savedMultiYColumns = null;
+                    }
+                    renderChartTypeGrid();
+                    renderAxisControls();
+                    renderChartView();
+                });
+            });
+        }
+
+        function renderAxisControls() {
+            dom.xColumnSelect.innerHTML = state.headers.length
+                ? state.headers.map(h => `<option value="${escapeHtml(h)}" ${h === state.xColumn ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('')
+                : '<option value="">No columns</option>';
+
+            dom.yAxisHint.textContent = isSingleYChart(state.chartType) ? 'Single series' : 'Multi-select';
+            const colors = COLOR_PALETTES[state.palette].colors;
+
+            dom.ySeriesChips.innerHTML = state.headers.length ? state.headers.map(h => {
+                const idx = state.yColumns.indexOf(h);
+                const selected = idx !== -1;
+                const dot = selected ? `<span class="w-2 h-2 rounded-full" style="background:${colors[idx % colors.length]}"></span>` : '';
+                return `
+                    <button type="button" data-ycol="${escapeHtml(h)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-medium border transition-all ${
+                        selected
+                            ? 'bg-[#111111] dark:bg-[#f4f4f5] text-white dark:text-[#111111] border-[#111111] dark:border-[#f4f4f5]'
+                            : 'bg-[#fafafa] dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-[#e5e5e5] dark:border-[#262626] hover:border-neutral-400'
+                    }">${dot}<span>${escapeHtml(h)}</span></button>
+                `;
+            }).join('') : '<span class="text-[11px] text-neutral-400">Add columns in Table or Data tab</span>';
+
+            dom.ySeriesChips.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const col = btn.dataset.ycol;
+                    state.savedMultiYColumns = null;
+                    if (isSingleYChart(state.chartType)) {
+                        state.yColumns = [col];
+                    } else {
+                        if (state.yColumns.includes(col)) {
+                            if (state.yColumns.length > 1) state.yColumns = state.yColumns.filter(c => c !== col);
+                            else showToast('Keep at least one Y-axis series');
+                        } else {
+                            state.yColumns = [...state.yColumns, col];
                         }
                     }
+                    renderAxisControls();
+                    renderChartView();
+                });
+            });
+        }
+
+        function renderPaletteList() {
+            dom.paletteList.innerHTML = Object.entries(COLOR_PALETTES).map(([key, pal]) => {
+                const active = state.palette === key;
+                const dots = pal.colors.slice(0, 5).map(c => `<span class="w-3 h-3 rounded-full ring-1 ring-black/10 dark:ring-white/10" style="background:${c}"></span>`).join('');
+                return `
+                    <button type="button" data-pal="${key}" class="w-full flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                        active
+                            ? 'bg-neutral-100 dark:bg-neutral-800 border-[#111111] dark:border-[#f4f4f5] text-neutral-950 dark:text-neutral-50'
+                            : 'bg-white dark:bg-neutral-900/50 border-[#e5e5e5] dark:border-[#262626] text-neutral-600 dark:text-neutral-400 hover:border-neutral-400'
+                    }">
+                        <span>${pal.name}</span>
+                        <div class="flex items-center -space-x-0.5">${dots}</div>
+                    </button>
+                `;
+            }).join('');
+
+            dom.paletteList.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.palette = btn.dataset.pal;
+                    renderPaletteList();
+                    renderAxisControls();
+                    renderChartView();
+                });
+            });
+        }
+
+        function renderSamplePresetList() {
+            dom.samplePresetList.innerHTML = Object.entries(SAMPLE_DATASETS).map(([key, ds]) => {
+                const active = state.dataStatus === 'sample' && state.activeSampleKey === key;
+                return `
+                    <button type="button" data-sample="${key}" class="w-full text-left px-2.5 py-2 rounded-lg border transition-colors ${
+                        active
+                            ? 'bg-neutral-100 dark:bg-neutral-800 border-[#111111] dark:border-[#f4f4f5]'
+                            : 'bg-white dark:bg-neutral-900/40 border-[#e5e5e5] dark:border-[#262626] hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
+                    }">
+                        <div class="text-xs font-medium text-neutral-900 dark:text-neutral-100">${ds.name}</div>
+                        <div class="text-[10px] text-neutral-400 truncate mt-0.5">${ds.desc}</div>
+                    </button>
+                `;
+            }).join('');
+
+            dom.samplePresetList.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    loadSampleDataset(btn.dataset.sample);
+                    showToast(`Loaded sample: ${SAMPLE_DATASETS[btn.dataset.sample].name}`);
+                    if (window.innerWidth < 1024 && !dom.sidebar.classList.contains('-translate-x-full')) toggleSidebar();
+                });
+            });
+        }
+
+        function renderChartView() {
+            const processed = getProcessedData();
+            const hasData = processed.datasets.length > 0 && processed.datasets[0].data.length > 0;
+
+            dom.chartCard.classList.toggle('hidden', !hasData);
+            dom.kpiStrip.classList.toggle('hidden', !hasData);
+            dom.chartEmptyState.classList.toggle('hidden', hasData);
+
+            if (!hasData) {
+                if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+                return;
+            }
+
+            dom.displayTitle.textContent = state.title || 'Untitled Visualization';
+            dom.displaySubtitle.textContent = state.subtitle || '';
+            dom.displaySubtitle.classList.toggle('hidden', !state.subtitle);
+
+            const effFmt = getEffectiveChartFormat();
+            const primaryDs = processed.datasets[0];
+            const vals = state.chartType === 'scatter'
+                ? primaryDs.data.map(p => p.y)
+                : primaryDs.data.filter(n => typeof n === 'number' && !Number.isNaN(n));
+            const total = vals.reduce((a, b) => a + b, 0);
+            const avg = vals.length ? total / vals.length : 0;
+            let peak = -Infinity, peakIdx = 0;
+            vals.forEach((v, i) => { if (v > peak) { peak = v; peakIdx = i; } });
+            const peakX = primaryDs.data[peakIdx]?.x;
+            const peakXStr = isYearLikeColumn(state.xColumn) ? String(peakX ?? '—') : formatValue(peakX, effFmt);
+            const peakLabel = state.chartType === 'scatter' ? `x: ${peakXStr}` : (processed.labels[peakIdx] || '—');
+
+            let pctStr = '—', pctCls = 'text-neutral-500';
+            if (vals.length >= 2 && vals[0] !== 0) {
+                const pct = ((vals[vals.length - 1] - vals[0]) / Math.abs(vals[0])) * 100;
+                pctStr = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+                pctCls = pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+            }
+
+            const kpiSeriesName = state.chartType === 'scatter' ? (state.yColumns[0] || 'Value') : primaryDs.label;
+            const kpis = [
+                { label: `Total ${kpiSeriesName}`, val: formatValue(total, effFmt), sub: `${vals.length} entries` },
+                { label: `Average ${kpiSeriesName}`, val: formatValue(avg, effFmt), sub: 'Mean value' },
+                { label: `Peak ${kpiSeriesName}`, val: formatValue(peak === -Infinity ? 0 : peak, effFmt), sub: `at ${escapeHtml(peakLabel)}` },
+                { label: 'Net Change', val: pctStr, sub: 'First to last', cls: pctCls }
+            ];
+
+            dom.kpiStrip.innerHTML = kpis.map(k => `
+                <div class="bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl px-4 py-3">
+                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(k.label)}</div>
+                    <div class="text-lg font-semibold font-mono tabular-nums tracking-tight mt-0.5 ${k.cls || 'text-[#111111] dark:text-[#f4f4f5]'}">${k.val}</div>
+                    <div class="text-[11px] text-neutral-400 truncate mt-0.5">${k.sub}</div>
+                </div>
+            `).join('');
+
+            if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+            const isDark = state.darkMode;
+            const inkMuted = isDark ? '#a1a1aa' : '#737373';
+            const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+            const palette = COLOR_PALETTES[state.palette].colors;
+
+            let cType = state.chartType;
+            let indexAxis = 'x';
+            if (cType === 'hbar') { cType = 'bar'; indexAxis = 'y'; }
+            else if (cType === 'area') { cType = 'line'; }
+
+            const isCircular = cType === 'pie' || cType === 'doughnut';
+            const isRadar = cType === 'radar';
+
+            const datasets = processed.datasets.map((ds, i) => {
+                const col = palette[i % palette.length];
+                if (isCircular) {
+                    return {
+                        label: ds.label,
+                        data: ds.data,
+                        backgroundColor: ds.data.map((_, j) => palette[j % palette.length]),
+                        borderColor: isDark ? '#121212' : '#ffffff',
+                        borderWidth: 2,
+                        hoverOffset: 5
+                    };
+                }
+                if (cType === 'bar') {
+                    return {
+                        label: ds.label,
+                        data: ds.data,
+                        backgroundColor: hexToRgba(col, 0.88),
+                        hoverBackgroundColor: col,
+                        borderRadius: state.options.stacked ? 2 : 5,
+                        maxBarThickness: 44
+                    };
+                }
+                if (cType === 'line') {
+                    return {
+                        label: ds.label,
+                        data: ds.data,
+                        borderColor: col,
+                        backgroundColor: state.chartType === 'area' ? hexToRgba(col, 0.16) : col,
+                        fill: state.chartType === 'area',
+                        tension: state.options.smooth ? 0.35 : 0,
+                        borderWidth: 2,
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: isDark ? '#121212' : '#ffffff',
+                        pointBorderColor: col,
+                        pointBorderWidth: 2
+                    };
+                }
+                if (cType === 'scatter') {
+                    return {
+                        label: ds.label,
+                        data: ds.data,
+                        backgroundColor: hexToRgba(col, 0.85),
+                        borderColor: col,
+                        pointRadius: 5,
+                        pointHoverRadius: 7
+                    };
+                }
+                return {
+                    label: ds.label,
+                    data: ds.data,
+                    borderColor: col,
+                    backgroundColor: hexToRgba(col, 0.18),
+                    borderWidth: 2
                 };
+            });
 
-            } else {
-                labels = parsedData.data.map(row => row[xColumn]);
-                data = parsedData.data.map(row => parseFloat(row[yColumn]));
-                
-                const backgroundColors = (chartType === 'pie') 
-                    ? data.map(() => getRandomColor()) 
-                    : getRandomColor();
+            const scales = {};
+            const isStacked = state.options.stacked && (cType === 'bar' || state.chartType === 'area');
+            const yScaleGrace = state.options.dataLabels ? '12%' : '4%';
+            if (!isCircular && !isRadar) {
+                if (indexAxis === 'y') {
 
-                chartConfig = {
-                    type: chartType,
-                    data: {
-                        labels: labels,
-                        datasets: [{
-                            label: yColumn,
-                            data: data,
-                            backgroundColor: backgroundColors,
-                            borderColor: 'rgba(79, 70, 229, 1)',
-                            borderWidth: 1
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { title: { display: true, text: chartTitle, font: {size: 18} } },
-                        scales: chartType !== 'pie' ? {
-                            y: { beginAtZero: true, title: { display: true, text: yColumn } },
-                            x: { title: { display: true, text: xColumn } }
-                        } : {}
-                    }
+                    scales.x = {
+                        stacked: isStacked,
+                        beginAtZero: true,
+                        grace: yScaleGrace,
+                        grid: { display: state.options.gridlines, color: gridColor },
+                        border: { display: false },
+                        ticks: {
+                            color: inkMuted,
+                            font: { family: 'JetBrains Mono', size: 10 },
+                            callback: v => typeof v === 'number' ? formatValue(v, effFmt) : v
+                        }
+                    };
+                    scales.y = {
+                        stacked: isStacked,
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: { color: inkMuted, padding: 6, font: { family: 'Inter', size: 11 } }
+                    };
+                } else {
+                    const xIsNumericScatter = cType === 'scatter';
+                    scales.x = {
+                        stacked: isStacked,
+                        grid: { display: state.options.gridlines && xIsNumericScatter, color: gridColor },
+                        border: { display: false },
+                        ticks: {
+                            color: inkMuted,
+                            font: { family: xIsNumericScatter ? 'JetBrains Mono' : 'Inter', size: xIsNumericScatter ? 10 : 11 },
+                            ...(xIsNumericScatter ? {
+                                callback: v => isYearLikeColumn(state.xColumn) ? String(v) : formatValue(v, effFmt)
+                            } : {})
+                        }
+                    };
+                    scales.y = {
+                        stacked: isStacked,
+                        beginAtZero: true,
+                        grace: yScaleGrace,
+                        grid: { display: state.options.gridlines, color: gridColor },
+                        border: { display: false },
+                        ticks: {
+                            color: inkMuted,
+                            padding: 6,
+                            font: { family: 'JetBrains Mono', size: 10 },
+                            callback: v => typeof v === 'number' ? formatValue(v, effFmt) : v
+                        }
+                    };
+                }
+            } else if (isRadar) {
+                scales.r = {
+                    grid: { color: gridColor },
+                    angleLines: { color: gridColor },
+                    pointLabels: { color: inkMuted, font: { family: 'Inter', size: 11 } },
+                    ticks: { display: false }
                 };
             }
-            
-            myChart = new Chart(ctx, chartConfig);
-        };
-        
-        const handleFileUpload = (event) => {
-            const file = event.target.files[0];
-            if (!file) return;
 
+            chartInstance = new Chart(dom.mainChartCanvas.getContext('2d'), {
+                type: cType,
+                data: { labels: processed.labels, datasets },
+                plugins: [prismDataLabelsPlugin, prismAverageLinePlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis,
+                    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+                    layout: {
+                        padding: {
+                            left: 8,
+                            right: indexAxis === 'y' && state.options.dataLabels ? 44 : 8,
+                            top: state.options.dataLabels && indexAxis !== 'y' ? 20 : 4,
+                            bottom: 0
+                        }
+                    },
+                    interaction: { mode: isCircular || cType === 'scatter' ? 'nearest' : 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            display: state.options.legendPos !== 'hidden',
+                            position: state.options.legendPos === 'hidden' ? 'top' : state.options.legendPos,
+                            labels: {
+                                color: inkMuted,
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                boxWidth: 7,
+                                boxHeight: 7,
+                                padding: 16,
+                                font: { family: 'Inter', size: 11, weight: '500' }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: isDark ? '#1f1f22' : '#111111',
+                            titleColor: '#ffffff',
+                            bodyColor: '#d4d4d8',
+                            borderColor: 'rgba(255,255,255,0.1)',
+                            borderWidth: 1,
+                            padding: 10,
+                            cornerRadius: 8,
+                            titleFont: { family: 'Inter', size: 12, weight: '600' },
+                            bodyFont: { family: 'JetBrains Mono', size: 11 },
+                            callbacks: {
+                                label: ctx => {
+                                    let v;
+                                    if (typeof ctx.raw === 'object' && ctx.raw !== null) {
+                                        const xStr = isYearLikeColumn(state.xColumn) ? String(ctx.raw.x) : formatValue(ctx.raw.x, effFmt);
+                                        v = `(${xStr}, ${formatValue(ctx.raw.y, effFmt)})`;
+                                    } else {
+                                        v = formatValue(ctx.raw, effFmt);
+                                    }
+                                    return ` ${ctx.dataset.label}: ${v}`;
+                                }
+                            }
+                        }
+                    },
+                    scales
+                }
+            });
+        }
+
+        function renderTableView() {
+            dom.tableSummaryCounter.textContent = `${state.rows.length} rows · ${state.headers.length} cols`;
+            if (!state.headers.length) {
+                dom.tableHead.innerHTML = '';
+                dom.tableBody.innerHTML = `<tr><td class="p-10 text-center text-xs text-neutral-400">No columns yet. Click <strong>+ Add Column</strong> or <strong>Start from Scratch</strong>.</td></tr>`;
+                return;
+            }
+
+            const q = state.tableSearch.toLowerCase();
+            let list = state.rows.map((row, idx) => ({ row, idx }));
+            if (q) list = list.filter(({ row }) => state.headers.some(h => String(row[h] ?? '').toLowerCase().includes(q)));
+
+            if (state.tableSort.col) {
+                const { col, asc } = state.tableSort;
+                list.sort((a, b) => {
+                    const na = toNumber(a.row[col]), nb = toNumber(b.row[col]);
+                    if (!Number.isNaN(na) && !Number.isNaN(nb)) return asc ? na - nb : nb - na;
+                    return asc ? String(a.row[col]).localeCompare(String(b.row[col])) : String(b.row[col]).localeCompare(String(a.row[col]));
+                });
+            }
+
+            dom.tableHead.innerHTML = `
+                <tr>
+                    <th class="w-10 px-2 py-2 text-[11px] font-mono text-neutral-400 text-center">#</th>
+                    ${state.headers.map((h, cIdx) => {
+                        const arrow = state.tableSort.col === h ? (state.tableSort.asc ? '↑' : '↓') : '↕';
+                        return `
+                            <th class="px-2 py-2 min-w-[145px] sm:min-w-[120px] group">
+                                <div class="flex items-center gap-1">
+                                    <input type="text" data-rename-col="${cIdx}" value="${escapeHtml(h)}"
+                                        class="w-full bg-transparent text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 px-1 py-1 sm:py-0.5 rounded focus:outline-none focus:bg-white dark:focus:bg-neutral-800 focus:ring-1 focus:ring-neutral-400">
+                                    <button type="button" data-sort-col="${escapeHtml(h)}" title="Sort" class="min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center text-[11px] sm:text-[10px] text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 px-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800">${arrow}</button>
+                                    <button type="button" data-del-col="${cIdx}" aria-label="Delete Column ${escapeHtml(h)}" title="Delete Column" class="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 min-w-[26px] min-h-[26px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center text-neutral-400 hover:text-rose-500 px-0.5 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-opacity">×</button>
+                                </div>
+                            </th>
+                        `;
+                    }).join('')}
+                    <th class="w-10"></th>
+                </tr>
+            `;
+
+            dom.tableBody.innerHTML = list.map(({ row, idx }, visibleRowIdx) => `
+                <tr class="group hover:bg-neutral-50/80 dark:hover:bg-neutral-900/40 transition-colors">
+                    <td class="px-2 py-1 text-[11px] font-mono text-neutral-400 text-center tabular-nums">${idx + 1}</td>
+                    ${state.headers.map((h, cIdx) => `
+                        <td class="px-1.5 py-1">
+                            <input type="text" data-r="${idx}" data-vr="${visibleRowIdx}" data-c="${cIdx}" data-col="${escapeHtml(h)}" value="${escapeHtml(row[h] ?? '')}" placeholder="—"
+                                class="cell-input w-full bg-transparent px-1.5 py-1.5 sm:py-1 rounded text-xs font-mono tabular-nums text-neutral-800 dark:text-neutral-200 placeholder-neutral-300 dark:placeholder-neutral-700 focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800 focus:ring-1 focus:ring-neutral-400">
+                        </td>
+                    `).join('')}
+                    <td class="px-1 py-1 text-center">
+                        <button type="button" data-del-row="${idx}" aria-label="Delete Row ${idx + 1}" title="Delete Row" class="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 min-w-[28px] min-h-[28px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center text-neutral-400 hover:text-rose-500 text-sm leading-none rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-opacity">×</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            dom.tableHead.querySelectorAll('input[data-rename-col]').forEach(inp => {
+                inp.addEventListener('change', (e) => {
+                    const cIdx = Number(e.target.dataset.renameCol);
+                    const oldName = state.headers[cIdx];
+                    const newName = e.target.value.trim() || `Column ${cIdx + 1}`;
+                    if (newName === oldName) return;
+                    pushUndoState();
+                    state.headers[cIdx] = newName;
+                    state.rows.forEach(r => { r[newName] = r[oldName]; delete r[oldName]; });
+                    if (state.xColumn === oldName) state.xColumn = newName;
+                    state.yColumns = state.yColumns.map(c => c === oldName ? newName : c);
+                    state.dataStatus = 'custom';
+                    syncStateToRawEditor();
+                    renderAll();
+                });
+            });
+
+            dom.tableHead.querySelectorAll('button[data-sort-col]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const col = btn.dataset.sortCol;
+                    state.tableSort = state.tableSort.col === col ? { col, asc: !state.tableSort.asc } : { col, asc: true };
+                    renderTableView();
+                });
+            });
+
+            dom.tableHead.querySelectorAll('button[data-del-col]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const cIdx = Number(btn.dataset.delCol);
+                    if (state.headers.length <= 1) { showToast('Cannot delete the last column'); return; }
+                    pushUndoState();
+                    const col = state.headers[cIdx];
+                    state.headers.splice(cIdx, 1);
+                    state.rows.forEach(r => delete r[col]);
+                    state.dataStatus = 'custom';
+                    syncStateToRawEditor();
+                    reconcileAxisSelection(true);
+                    renderAll();
+                    showToast(`Removed column "${col}"`);
+                });
+            });
+
+            dom.tableBody.querySelectorAll('button[data-del-row]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    pushUndoState();
+                    state.rows.splice(Number(btn.dataset.delRow), 1);
+                    state.dataStatus = 'custom';
+                    syncStateToRawEditor();
+                    renderAll();
+                });
+            });
+
+            dom.tableBody.querySelectorAll('input.cell-input').forEach(inp => {
+                inp.addEventListener('change', (e) => {
+                    pushUndoState();
+                    const rIdx = Number(e.target.dataset.r);
+                    const col = e.target.dataset.col;
+                    state.rows[rIdx][col] = e.target.value;
+                    state.dataStatus = 'custom';
+                    syncStateToRawEditor();
+                    renderStatusIndicators();
+                    renderChartView();
+                    renderStatsView();
+                });
+                inp.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const nextVr = Number(inp.dataset.vr) + 1;
+                        const c = inp.dataset.c;
+                        const next = dom.tableBody.querySelector(`input[data-vr="${nextVr}"][data-c="${c}"]`);
+                        if (next) next.focus();
+                    }
+                });
+            });
+        }
+
+        function renderStatsView() {
+            const numCols = state.headers.filter(isNumericColumn);
+            const catColsList = state.headers.filter(h => !numCols.includes(h));
+            const catCols = catColsList.length;
+
+            dom.statsMetaStrip.innerHTML = [
+                { label: 'Total Rows', val: state.rows.length },
+                { label: 'Total Columns', val: state.headers.length },
+                { label: 'Numeric Columns', val: numCols.length },
+                { label: 'Categorical Columns', val: Math.max(0, catCols) }
+            ].map(m => `
+                <div class="bg-white dark:bg-[#121212] border border-[#e5e5e5] dark:border-[#262626] rounded-xl px-4 py-3">
+                    <div class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">${m.label}</div>
+                    <div class="text-lg font-semibold font-mono tabular-nums mt-0.5">${m.val}</div>
+                </div>
+            `).join('');
+
+            if (!numCols.length) {
+                dom.statsTableContainer.innerHTML = `<div class="p-8 text-center text-xs text-neutral-400">No numeric columns detected yet.</div>`;
+            } else {
+                const rowsHtml = numCols.map(col => {
+                    const colFmt = isYearLikeColumn(col) ? 'auto' : state.numberFormat;
+                    const all = state.rows.map(r => toNumber(r[col]));
+                    const valid = all.filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+                    const missing = all.length - valid.length;
+                    const count = valid.length;
+                    const sum = valid.reduce((a, b) => a + b, 0);
+                    const mean = count ? sum / count : 0;
+                    const mid = Math.floor(count / 2);
+                    const median = count === 0 ? 0 : (count % 2 !== 0 ? valid[mid] : (valid[mid - 1] + valid[mid]) / 2);
+                    const min = count ? valid[0] : 0;
+                    const max = count ? valid[count - 1] : 0;
+                    const std = count ? Math.sqrt(valid.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / count) : 0;
+                    const meanPct = max > min ? Math.max(4, Math.min(96, ((mean - min) / (max - min)) * 100)) : 50;
+
+                    return `
+                        <tr class="hover:bg-neutral-50/70 dark:hover:bg-neutral-900/40">
+                            <td class="sticky left-0 z-10 bg-white dark:bg-[#121212] border-r border-[#e5e5e5]/60 dark:border-[#262626]/60 px-3 py-2.5 text-xs font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">${escapeHtml(col)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${count}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-400">${missing}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(sum, colFmt)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(mean, colFmt)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(median, colFmt)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(min, colFmt)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(max, colFmt)}</td>
+                            <td class="px-2.5 py-2.5 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${formatValue(std, colFmt)}</td>
+                            <td class="px-3 py-2.5 w-20 lg:w-24">
+                                <div class="h-1.5 w-full bg-neutral-200 dark:bg-neutral-800 rounded-full relative overflow-hidden" title="Mean position within Min–Max range">
+                                    <div class="absolute top-0 bottom-0 left-0 bg-[#111111] dark:bg-[#f4f4f5] rounded-full" style="width:${meanPct}%"></div>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                dom.statsTableContainer.innerHTML = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-[#fafafa] dark:bg-[#171717] border-b border-[#e5e5e5] dark:border-[#262626] text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+                            <tr>
+                                <th class="sticky left-0 z-10 bg-[#fafafa] dark:bg-[#171717] border-r border-[#e5e5e5]/60 dark:border-[#262626]/60 px-3 py-2.5">Column</th>
+                                <th class="px-2.5 py-2.5 text-right">Valid</th>
+                                <th class="px-2.5 py-2.5 text-right">Missing</th>
+                                <th class="px-2.5 py-2.5 text-right">Sum</th>
+                                <th class="px-2.5 py-2.5 text-right">Mean</th>
+                                <th class="px-2.5 py-2.5 text-right">Median</th>
+                                <th class="px-2.5 py-2.5 text-right">Min</th>
+                                <th class="px-2.5 py-2.5 text-right">Max</th>
+                                <th class="px-2.5 py-2.5 text-right">Std Dev</th>
+                                <th class="px-3 py-2.5">Range</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#e5e5e5]/60 dark:divide-[#262626]/60">${rowsHtml}</tbody>
+                    </table>
+                `;
+            }
+
+            if (catColsList.length > 0) {
+                dom.statsCatCard.classList.remove('hidden');
+                const catRowsHtml = catColsList.map(col => {
+                    const vals = state.rows.map(r => String(r[col] ?? '').trim());
+                    const valid = vals.filter(v => v !== '');
+                    const missing = vals.length - valid.length;
+                    const freq = {};
+                    valid.forEach(v => { freq[v] = (freq[v] || 0) + 1; });
+                    const unique = Object.keys(freq).length;
+                    const topEntry = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
+                    const topVal = topEntry ? `${escapeHtml(topEntry[0])} (${topEntry[1]})` : '—';
+                    return `
+                        <tr class="hover:bg-neutral-50/70 dark:hover:bg-neutral-900/40">
+                            <td class="sticky left-0 z-10 bg-white dark:bg-[#121212] border-r border-[#e5e5e5]/60 dark:border-[#262626]/60 px-4 py-3 text-xs font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">${escapeHtml(col)}</td>
+                            <td class="px-3 py-3 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${valid.length}</td>
+                            <td class="px-3 py-3 text-xs font-mono tabular-nums text-right text-neutral-400">${missing}</td>
+                            <td class="px-3 py-3 text-xs font-mono tabular-nums text-right text-neutral-600 dark:text-neutral-300">${unique}</td>
+                            <td class="px-4 py-3 text-xs font-mono text-neutral-600 dark:text-neutral-300 whitespace-nowrap">${topVal}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                dom.statsCatContainer.innerHTML = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-[#fafafa] dark:bg-[#171717] border-b border-[#e5e5e5] dark:border-[#262626] text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+                            <tr>
+                                <th class="sticky left-0 z-10 bg-[#fafafa] dark:bg-[#171717] border-r border-[#e5e5e5]/60 dark:border-[#262626]/60 px-4 py-2.5">Column</th>
+                                <th class="px-3 py-2.5 text-right">Valid</th>
+                                <th class="px-3 py-2.5 text-right">Missing</th>
+                                <th class="px-3 py-2.5 text-right">Unique</th>
+                                <th class="px-4 py-2.5">Most Frequent</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#e5e5e5]/60 dark:divide-[#262626]/60">${catRowsHtml}</tbody>
+                    </table>
+                `;
+            } else {
+                dom.statsCatCard.classList.add('hidden');
+            }
+        }
+
+        function renderAll() {
+            renderStatusIndicators();
+            renderChartTypeGrid();
+            renderAxisControls();
+            renderChartView();
+            renderTableView();
+            renderStatsView();
+            dom.rawDimCount.textContent = `${state.rows.length} rows · ${state.headers.length} cols`;
+        }
+
+        function createCompositeCanvas(transparent = false) {
+            const src = dom.mainChartCanvas;
+            const pad = 40;
+            const headerH = state.subtitle ? 60 : 40;
+            const scale = 2;
+            const w = src.clientWidth || 800;
+            const h = src.clientHeight || 420;
+
+            const out = document.createElement('canvas');
+            out.width = (w + pad * 2) * scale;
+            out.height = (h + pad * 2 + headerH) * scale;
+            const ctx = out.getContext('2d');
+            ctx.scale(scale, scale);
+
+            if (!transparent) {
+                ctx.fillStyle = state.darkMode ? '#121212' : '#ffffff';
+                ctx.fillRect(0, 0, w + pad * 2, h + pad * 2 + headerH);
+            }
+
+            ctx.fillStyle = state.darkMode ? '#f4f4f5' : '#111111';
+            ctx.font = '600 18px Inter, sans-serif';
+            ctx.fillText(state.title || 'Data Visualizer', pad, pad + 18);
+
+            if (state.subtitle) {
+                ctx.fillStyle = state.darkMode ? '#a1a1aa' : '#737373';
+                ctx.font = '400 12px Inter, sans-serif';
+                ctx.fillText(state.subtitle, pad, pad + 38);
+            }
+
+            ctx.drawImage(src, pad, pad + headerH, w, h);
+            return out;
+        }
+
+        function handleExport(type) {
+            dom.exportDropdown.classList.add('hidden');
+            const slug = (state.title || 'data-visualizer').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+            if (type === 'png' || type === 'png-transparent') {
+                if (!chartInstance) { showToast('No chart to export', 'error'); return; }
+                const out = createCompositeCanvas(type === 'png-transparent');
+                const a = document.createElement('a');
+                a.download = `data-visualizer-${slug}.png`;
+                a.href = out.toDataURL('image/png', 1.0);
+                a.click();
+                showToast('Downloaded PNG', 'success');
+            } else if (type === 'copy') {
+                if (!chartInstance) { showToast('No chart to copy', 'error'); return; }
+                const out = createCompositeCanvas(false);
+                out.toBlob(async blob => {
+                    try {
+                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                        showToast('Copied chart to clipboard', 'success');
+                    } catch {
+                        showToast('Clipboard blocked — downloading PNG instead');
+                        handleExport('png');
+                    }
+                });
+            } else if (type === 'csv') {
+                const csv = Papa.unparse({ fields: state.headers, data: state.rows });
+                downloadBlob(csv, `data-visualizer-${slug}.csv`, 'text/csv;charset=utf-8;');
+                showToast('Exported CSV', 'success');
+            } else if (type === 'json') {
+                const json = JSON.stringify(state.rows, null, 2);
+                downloadBlob(json, `data-visualizer-${slug}.json`, 'application/json');
+                showToast('Exported JSON', 'success');
+            }
+        }
+
+        function downloadBlob(content, filename, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function switchView(view) {
+            state.activeView = view;
+            document.querySelectorAll('.view-switch-btn').forEach(b => {
+                const active = b.dataset.view === view;
+                b.className = `view-switch-btn px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition-all ${
+                    active ? 'bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-sm' : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                }`;
+            });
+            dom.viewChart.classList.toggle('hidden', view !== 'chart');
+            dom.viewTable.classList.toggle('hidden', view !== 'table');
+            dom.viewStats.classList.toggle('hidden', view !== 'stats');
+            if (view === 'chart') renderChartView();
+        }
+
+        function switchSidebarTab(tab) {
+            document.querySelectorAll('.sidebar-tab-btn').forEach(b => {
+                const active = b.dataset.sidebarTab === tab;
+                b.className = `sidebar-tab-btn py-1.5 text-xs font-medium rounded-md transition-all ${
+                    active ? 'bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-sm' : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                }`;
+            });
+            dom.panelVisualize.classList.toggle('hidden', tab !== 'visualize');
+            dom.panelData.classList.toggle('hidden', tab !== 'data');
+        }
+
+        function toggleSidebar() {
+            if (window.innerWidth < 1024) {
+                const isOpen = !dom.sidebar.classList.contains('-translate-x-full');
+                dom.sidebar.classList.toggle('-translate-x-full', isOpen);
+                dom.mobileBackdrop.classList.toggle('hidden', isOpen);
+            } else {
+                state.sidebarOpenDesktop = !state.sidebarOpenDesktop;
+                dom.sidebar.classList.toggle('lg:hidden', !state.sidebarOpenDesktop);
+            }
+        }
+
+        function handleFileUpload(file) {
+            if (!file) return;
             const reader = new FileReader();
             reader.onload = (e) => {
-                csvDataEl.value = e.target.result;
-                parseAndPopulate();
+                pushUndoState();
+                dom.rawEditor.value = e.target.result;
+                state.title = file.name.replace(/\.[^/.]+$/, '');
+                state.subtitle = `Imported from ${file.name}`;
+                dom.chartTitleInput.value = state.title;
+                dom.chartSubtitleInput.value = state.subtitle;
+                parseRawInput(e.target.result, true);
+                switchView('chart');
+                showToast(`Loaded ${file.name}`, 'success');
             };
             reader.readAsText(file);
-        };
-        
-        generateChartBtn.addEventListener('click', generateChart);
-        csvDataEl.addEventListener('input', parseAndPopulate);
-        csvFileEl.addEventListener('change', handleFileUpload);
-        
-        chartTypeEl.addEventListener('change', (e) => {
-            const type = e.target.value;
-            if (type === 'pie') {
-                xColumnLabelEl.textContent = "4. Select Label Column";
-                yColumnLabelEl.textContent = "5. Select Value Column";
-            } else if (type === 'scatter') {
-                xColumnLabelEl.textContent = "4. Select X-Axis (Numeric)";
-                yColumnLabelEl.textContent = "5. Select Y-Axis (Numeric)";
-            } else {
-                xColumnLabelEl.textContent = "4. Select Label/X-Axis Column";
-                yColumnLabelEl.textContent = "5. Select Value/Y-Axis Column";
-            }
-        });
+        }
+
+        function bindEvents() {
+
+            document.querySelectorAll('.view-switch-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+            document.querySelectorAll('.sidebar-tab-btn').forEach(b => b.addEventListener('click', () => switchSidebarTab(b.dataset.sidebarTab)));
+
+            dom.mobileMenuBtn.addEventListener('click', toggleSidebar);
+            if (dom.mobileSidebarCloseBtn) dom.mobileSidebarCloseBtn.addEventListener('click', toggleSidebar);
+            dom.desktopSidebarToggleBtn.addEventListener('click', toggleSidebar);
+            dom.mobileBackdrop.addEventListener('click', toggleSidebar);
+            dom.themeToggleBtn.addEventListener('click', () => {
+                state.darkMode = !state.darkMode;
+                document.documentElement.classList.toggle('dark', state.darkMode);
+                renderChartView();
+            });
+
+            dom.exportMenuBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dom.exportDropdown.classList.toggle('hidden');
+            });
+            document.addEventListener('click', () => dom.exportDropdown.classList.add('hidden'));
+            dom.exportDropdown.querySelectorAll('button').forEach(b => b.addEventListener('click', () => handleExport(b.dataset.export)));
+
+            dom.headerScratchBtn.addEventListener('click', startBlankTable);
+            dom.bannerScratchBtn.addEventListener('click', startBlankTable);
+            dom.sidebarBlankTableBtn.addEventListener('click', () => {
+                startBlankTable();
+                if (window.innerWidth < 1024 && !dom.sidebar.classList.contains('-translate-x-full')) toggleSidebar();
+            });
+            dom.emptyBlankTableBtn.addEventListener('click', startBlankTable);
+            dom.sidebarClearAllBtn.addEventListener('click', clearAllData);
+
+            dom.bannerUploadBtn.addEventListener('click', () => dom.globalFileInput.click());
+            dom.emptyUploadBtn.addEventListener('click', () => dom.globalFileInput.click());
+            dom.sidebarDropZone.addEventListener('click', () => dom.globalFileInput.click());
+            dom.globalFileInput.addEventListener('change', (e) => { handleFileUpload(e.target.files[0]); e.target.value = ''; });
+
+            dom.bannerSwitchBtn.addEventListener('click', () => {
+                if (window.innerWidth < 1024 && dom.sidebar.classList.contains('-translate-x-full')) toggleSidebar();
+                else if (!state.sidebarOpenDesktop) toggleSidebar();
+                switchSidebarTab('data');
+            });
+            dom.bannerDismissBtn.addEventListener('click', () => { state.sampleBannerDismissed = true; renderStatusIndicators(); });
+            if (dom.bannerDismissBtnDesktop) dom.bannerDismissBtnDesktop.addEventListener('click', () => { state.sampleBannerDismissed = true; renderStatusIndicators(); });
+            dom.emptySampleBtn.addEventListener('click', () => loadSampleDataset('financials'));
+
+            let dragCounter = 0;
+            window.addEventListener('dragenter', (e) => { e.preventDefault(); dragCounter++; dom.globalDropOverlay.classList.remove('hidden'); });
+            window.addEventListener('dragleave', (e) => { e.preventDefault(); dragCounter--; if (dragCounter <= 0) { dragCounter = 0; dom.globalDropOverlay.classList.add('hidden'); } });
+            window.addEventListener('dragover', (e) => e.preventDefault());
+            window.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dragCounter = 0;
+                dom.globalDropOverlay.classList.add('hidden');
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFileUpload(e.dataTransfer.files[0]);
+            });
+
+            dom.xColumnSelect.addEventListener('change', e => { state.xColumn = e.target.value; renderChartView(); });
+            dom.aggregationSelect.addEventListener('change', e => { state.aggregation = e.target.value; renderChartView(); });
+            dom.sortSelect.addEventListener('change', e => { state.sort = e.target.value; renderChartView(); });
+            dom.numberFormatSelect.addEventListener('change', e => { state.numberFormat = e.target.value; renderChartView(); renderStatsView(); });
+            dom.chartTitleInput.addEventListener('input', e => { state.title = e.target.value; dom.displayTitle.textContent = state.title || 'Untitled Visualization'; });
+            dom.chartSubtitleInput.addEventListener('input', e => { state.subtitle = e.target.value; dom.displaySubtitle.textContent = state.subtitle; dom.displaySubtitle.classList.toggle('hidden', !state.subtitle); });
+
+            const bindOpt = (el, key) => el.addEventListener('change', e => { state.options[key] = e.target.checked; renderChartView(); });
+            bindOpt(dom.optStacked, 'stacked');
+            bindOpt(dom.optSmooth, 'smooth');
+            bindOpt(dom.optDataLabels, 'dataLabels');
+            bindOpt(dom.optAvgLine, 'avgLine');
+            bindOpt(dom.optGridlines, 'gridlines');
+
+            document.querySelectorAll('.legend-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.options.legendPos = btn.dataset.legend;
+                    document.querySelectorAll('.legend-btn').forEach(b => {
+                        const active = b.dataset.legend === state.options.legendPos;
+                        b.className = `legend-btn px-2 py-0.5 text-[11px] font-medium rounded transition-colors ${active ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`;
+                    });
+                    renderChartView();
+                });
+            });
+
+            dom.rawEditor.addEventListener('input', () => {
+                clearTimeout(rawDebounce);
+                rawDebounce = setTimeout(() => parseRawInput(dom.rawEditor.value, true), 300);
+            });
+
+            dom.tableSearchInput.addEventListener('input', e => { state.tableSearch = e.target.value; renderTableView(); });
+            dom.tableUndoBtn.addEventListener('click', performUndo);
+            dom.tableAddRowBtn.addEventListener('click', () => {
+                pushUndoState();
+                const r = {};
+                state.headers.forEach(h => r[h] = '');
+                state.rows.push(r);
+                state.dataStatus = 'custom';
+                syncStateToRawEditor();
+                renderAll();
+            });
+            dom.tableAddColBtn.addEventListener('click', () => {
+                pushUndoState();
+                const name = `Column ${state.headers.length + 1}`;
+                state.headers.push(name);
+                state.rows.forEach(r => r[name] = '');
+                state.dataStatus = 'custom';
+                syncStateToRawEditor();
+                reconcileAxisSelection(true);
+                renderAll();
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+                    e.preventDefault();
+                    toggleSidebar();
+                } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                    e.preventDefault();
+                    performUndo();
+                }
+            });
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
-            parseAndPopulate();
+            renderPaletteList();
+            renderSamplePresetList();
+            bindEvents();
+            updateUndoButton();
+            loadSampleDataset('financials');
         });
-
     </script>
 </body>
 </html>
